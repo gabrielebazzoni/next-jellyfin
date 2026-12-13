@@ -5,6 +5,7 @@ import { connection } from 'next/server';
 import { resolveServerUrl } from './server-url.js';
 import { getPluginTags, type InjectedTag } from './plugins.js';
 import ClientFrame from './JellyfinFrame.js';
+import { bootstrapScript, type Session } from './bootstrap.js';
 
 /**
  * <JellyfinWeb /> — the full Jellyfin web client (jellyfin-web, installed with `npx next-jellyfin sync`) as a
@@ -40,17 +41,6 @@ export type JellyfinWebProps = {
     className?: string;
     style?: CSSProperties;
     title?: string;
-};
-
-type Session = {
-    serverUrl: string;
-    serverId: string;
-    serverName?: string;
-    /** Missing when only the server is pre-selected (Jellyfin shows its login page for it). */
-    accessToken?: string;
-    userId?: string;
-    /** DeviceId the token was issued to (unknown for tokens passed in via props). */
-    deviceId?: string;
 };
 
 // ---------------------------------------------------------------------------------------------------
@@ -131,30 +121,6 @@ async function getSession(
         pending.set(key, job);
     }
     return job;
-}
-
-// ---------------------------------------------------------------------------------------------------
-// Browser-side bootstrap: writes the session the way jellyfin-apiclient's Credentials class does
-// ---------------------------------------------------------------------------------------------------
-
-function bootstrapScript(session: Session, target: string) {
-    const server = {
-        Id: session.serverId,
-        Name: session.serverName || 'Jellyfin',
-        ManualAddress: session.serverUrl,
-        LastConnectionMode: 2, // ConnectionMode.Manual
-        ...(session.accessToken ? { UserId: session.userId, AccessToken: session.accessToken } : {})
-    };
-    // `<` escaped so the JSON can never close the <script> tag
-    const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
-    return `
-var K = 'jellyfin_credentials', server = ${json(server)}, stored = {};
-try { stored = JSON.parse(localStorage.getItem(K) || '{}') || {}; } catch (e) {}
-server.DateLastAccessed = Date.now();
-stored.Servers = [server].concat((stored.Servers || []).filter(function (s) { return s.Id !== server.Id; }));
-localStorage.setItem(K, JSON.stringify(stored));
-${session.deviceId ? `localStorage.setItem('_deviceId2', ${json(session.deviceId)});` : ''}
-location.replace(${json(target)});`;
 }
 
 // ---------------------------------------------------------------------------------------------------

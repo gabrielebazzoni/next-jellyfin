@@ -6,6 +6,7 @@ import { connection } from 'next/server';
 import { resolveServerUrl } from './server-url.js';
 import { getPluginTags } from './plugins.js';
 import ClientFrame from './JellyfinFrame.js';
+import { bootstrapScript } from './bootstrap.js';
 // ---------------------------------------------------------------------------------------------------
 // Server-side login (with in-memory token cache)
 // ---------------------------------------------------------------------------------------------------
@@ -71,28 +72,6 @@ async function getSession(serverUrl, serverName, username, password) {
         pending.set(key, job);
     }
     return job;
-}
-// ---------------------------------------------------------------------------------------------------
-// Browser-side bootstrap: writes the session the way jellyfin-apiclient's Credentials class does
-// ---------------------------------------------------------------------------------------------------
-function bootstrapScript(session, target) {
-    const server = {
-        Id: session.serverId,
-        Name: session.serverName || 'Jellyfin',
-        ManualAddress: session.serverUrl,
-        LastConnectionMode: 2, // ConnectionMode.Manual
-        ...(session.accessToken ? { UserId: session.userId, AccessToken: session.accessToken } : {})
-    };
-    // `<` escaped so the JSON can never close the <script> tag
-    const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
-    return `
-var K = 'jellyfin_credentials', server = ${json(server)}, stored = {};
-try { stored = JSON.parse(localStorage.getItem(K) || '{}') || {}; } catch (e) {}
-server.DateLastAccessed = Date.now();
-stored.Servers = [server].concat((stored.Servers || []).filter(function (s) { return s.Id !== server.Id; }));
-localStorage.setItem(K, JSON.stringify(stored));
-${session.deviceId ? `localStorage.setItem('_deviceId2', ${json(session.deviceId)});` : ''}
-location.replace(${json(target)});`;
 }
 // ---------------------------------------------------------------------------------------------------
 // Component
